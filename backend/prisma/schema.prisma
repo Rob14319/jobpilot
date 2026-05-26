@@ -1,0 +1,123 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum ApplicationStatus {
+  SAVED
+  APPLYING
+  APPLIED
+  VIEWED
+  INTERVIEW
+  OFFER
+  REJECTED
+}
+
+model User {
+  id              String             @id @default(uuid())
+  email           String             @unique
+  passwordHash    String?
+  name            String
+  role            Role               @default(USER)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  profile         UserProfile?
+  resumes         Resume[]
+  portals         PortalCredential[]
+  applications    Application[]
+  systemLogs      SystemLog[]
+  chats           ChatSession[]
+}
+
+model UserProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills         String[]
+  preferredRoles String[]
+  targetSalary   Int?
+  locations      String[]
+  workPreference String   // REMOTE, HYBRID, ONSITE
+  experienceYrs  Int
+  bio            String?
+  education      Json?    // Structured academic details
+  certifications String[]
+}
+
+model Resume {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName        String
+  fileUrl         String
+  parsedText      String?
+  skillsExtracted String[]
+  isPrimary       Boolean       @default(false)
+  atsOptimized    Boolean       @default(false)
+  score           Int           @default(0)
+  createdAt       DateTime      @default(now())
+  applications    Application[]
+}
+
+model PortalCredential {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portalName     String   // LINKEDIN, INDEED, GREENHOUSE, etc.
+  username       String?
+  encryptedCreds String?  // Encrypted passwords/tokens
+  cookiesJson    String?  // Sync cookies from browser extension
+  isActive       Boolean  @default(true)
+  lastSynced     DateTime @default(now())
+  status         String   // CONNECTED, EXPIRED, AUTH_REQUIRED
+}
+
+model Application {
+  id             String            @id @default(uuid())
+  userId         String
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeId       String?
+  resume         Resume?           @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  jobTitle       String
+  companyName    String
+  jobPortal      String
+  jobUrl         String
+  salaryRaw      String?
+  location       String?
+  matchScore     Int               @default(0)
+  status         ApplicationStatus @default(SAVED)
+  tailoredCover  String?
+  automationLogs String[]          // Step-by-step logs from browser worker
+  screenshotUrl  String?           // Debug screenshot url
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+}
+
+model SystemLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level     String   // INFO, WARN, ERROR, SUCCESS
+  service   String   // BROWSER_WORKER, AI_ENGINE, BACKEND
+  message   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
+
+model ChatSession {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Json      // Array of chat messages: { role: 'user'|'assistant', content: string, timestamp: Date }
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}

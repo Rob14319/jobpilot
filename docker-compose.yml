@@ -1,0 +1,102 @@
+version: '3.8'
+
+services:
+  # Database Storage Engine
+  postgres:
+    image: postgres:15-alpine
+    container_name: jobpilot-postgres
+    environment:
+      POSTGRES_DB: jobpilot_db
+      POSTGRES_USER: jobpilot_admin
+      POSTGRES_PASSWORD: secret_master_pass_2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - jobpilot-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobpilot_admin -d jobpilot_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Engine for Queue Orchestration and WebSocket Pub/Sub
+  redis:
+    image: redis:7-alpine
+    container_name: jobpilot-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - jobpilot-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Node.js API Gateway and Socket Server
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: jobpilot-backend
+    environment:
+      - PORT=5000
+      - DATABASE_URL=postgresql://jobpilot_admin:secret_master_pass_2026@postgres:5432/jobpilot_db?schema=public
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=jarvis_ultra_secure_quantum_key_2026
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - jobpilot-net
+
+  # Distributed Playwright Browser Worker
+  automation-worker:
+    build:
+      context: ./automation
+      dockerfile: Dockerfile
+    container_name: jobpilot-automation-worker
+    environment:
+      - DATABASE_URL=postgresql://jobpilot_admin:secret_master_pass_2026@postgres:5432/jobpilot_db?schema=public
+      - REDIS_URL=redis://redis:6379
+      - NODE_ENV=production
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    networks:
+      - jobpilot-net
+
+  # Next.js Production Web Client
+  web-frontend:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: jobpilot-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:5000
+    depends_on:
+      - backend
+    networks:
+      - jobpilot-net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  jobpilot-net:
+    driver: bridge
