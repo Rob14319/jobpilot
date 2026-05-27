@@ -25,16 +25,17 @@ services:
       - key: REDIS_URL
         fromService:
           name: jobpilot-redis
-          type: redis
+          type: keyvalue
           property: connectionString
       - key: OPENAI_API_KEY
         sync: false          # Set manually if you have an OpenAI key
 
   # ── Redis (free tier) ──────────────────────────────────────────────────────
-  - type: redis
+  - type: keyvalue
     name: jobpilot-redis
     plan: free
     maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
 
 databases:
   # ── PostgreSQL (free tier) ─────────────────────────────────────────────────
